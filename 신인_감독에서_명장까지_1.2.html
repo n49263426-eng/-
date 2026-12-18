@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>신인 감독에서 명장까지 1.2</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#172033;background:#eef2f7}
+*{box-sizing:border-box}body{margin:0;padding:18px}.wrap{max-width:900px;margin:auto}
+header,.panel{background:white;border:1px solid #d9e0ea;border-radius:16px;padding:16px;margin-bottom:14px}
+header{text-align:center;background:#14233b;color:white}h1{font-size:25px;margin:0 0 6px}
+.small{color:#64748b;font-size:13px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}
+button,input,select{font:inherit;border-radius:10px;padding:10px;border:1px solid #cbd5e1}
+button{background:white;cursor:pointer;font-weight:650}button:hover{background:#edf4ff}
+button:disabled{opacity:.5;cursor:not-allowed}.primary{background:#1769d2;color:white;border-color:#1769d2}
+.primary:hover{background:#0e55b5}.club.selected{border:2px solid #1769d2;background:#e8f1ff}
+input,select{width:100%;background:white}.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.stat{background:#f1f5f9;padding:10px;border-radius:10px;text-align:center}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.tabs button.active{background:#1769d2;color:white}.hidden{display:none!important}
+.result{padding:14px;border-radius:12px;background:#e8f1ff;margin-top:12px;font-weight:700;text-align:center}
+.line{padding:8px 0;border-bottom:1px solid #e2e8f0}
+@media(max-width:520px){body{padding:9px}.stats{font-size:13px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>⚽ 신인 감독에서 명장까지 1.2</h1><div>공동 개발자 김나라 · 감독 커리어 시뮬레이션</div></header>
+<section id="setup" class="panel">
+<h2>감독 만들기</h2>
+<label>감독 이름</label><input id="managerName" value="김나라" maxlength="16">
+<p><label>과거 직업</label><select id="job"><option>프로 선수 출신</option><option>전술 분석가</option><option>유소년 감독</option><option>수석 코치</option><option>빅클럽 코치</option><option>축구와 무관한 일반인</option></select></p>
+<h3>구단 선택 (30개)</h3><input id="search" placeholder="구단 검색">
+<div id="clubList" class="grid" style="margin-top:10px"></div>
+<p id="chosen" class="small">구단을 선택해 주세요.</p>
+<button id="startBtn" class="primary" disabled>선택한 구단으로 시작</button>
+</section>
+<section id="game" class="hidden">
+<div class="panel">
+<div class="row"><div><h2 id="teamTitle" style="margin:0">구단</h2><div id="managerInfo" class="small"></div></div><div id="seasonInfo"></div></div>
+<div class="stats"><div class="stat">예산<br><b id="money">500억</b></div><div class="stat">순위<br><b id="rank">-</b></div><div class="stat">평판<br><b id="rep">50</b></div></div>
+</div>
+<nav class="tabs">
+<button data-tab="home" class="active">감독실</button><button data-tab="league">리그</button><button data-tab="squad">선수단</button><button data-tab="market">이적시장</button><button data-tab="tactics">전술</button><button data-tab="career">커리어</button>
+</nav>
+<div id="view" class="panel"></div>
+</section>
+<p class="small" style="text-align:center">게임 진행 상황은 현재 브라우저 화면에서만 유지됩니다. 정식 온라인 저장 기능은 별도 서버가 필요합니다.</p>
+</div>
+<script>
+(function(){
+'use strict';
+const clubs=[
+['맨체스터 시티','잉글랜드',92],['리버풀','잉글랜드',90],['아스널','잉글랜드',89],['맨체스터 유나이티드','잉글랜드',85],['첼시','잉글랜드',86],['토트넘','잉글랜드',84],
+['레알 마드리드','스페인',94],['바르셀로나','스페인',91],['아틀레티코 마드리드','스페인',88],['바이에른 뮌헨','독일',92],['도르트문트','독일',86],
+['인터 밀란','이탈리아',90],['AC 밀란','이탈리아',87],['유벤투스','이탈리아',87],['파리 생제르맹','프랑스',91],['마르세유','프랑스',84],
+['벤피카','포르투갈',85],['포르투','포르투갈',84],['아약스','네덜란드',82],['페예노르트','네덜란드',82],['갈라타사라이','튀르키예',83],
+['전북 현대','대한민국',82],['울산 HD','대한민국',83],['FC 서울','대한민국',79],['수원 삼성','대한민국',75],
+['가시마 앤틀러스','일본',80],['비셀 고베','일본',81],['LAFC','미국',80],['알 힐랄','사우디아라비아',88],['셀틱','스코틀랜드',82]
+];
+const $=id=>document.getElementById(id);
+let selected=-1,S=null,tab='home',lastResult='아직 경기를 진행하지 않았습니다.';
+function drawClubs(){
+ const q=$('search').value.trim().toLowerCase(),box=$('clubList');box.replaceChildren();
+ clubs.forEach((c,i)=>{if(q&&!c[0].toLowerCase().includes(q)&&!c[1].toLowerCase().includes(q))return;
+ const b=document.createElement('button');b.className='club'+(selected===i?' selected':'');b.textContent=c[0];b.type='button';
+ b.addEventListener('click',()=>{selected=i;drawClubs();$('chosen').textContent='선택: '+c[0]+' · '+c[1]+' · 전력 '+c[2];$('startBtn').disabled=false;});
+ box.appendChild(b);
+ });
+}
+$('search').addEventListener('input',drawClubs);drawClubs();
+$('startBtn').addEventListener('click',()=>{
+ if(selected<0)return;
+ const c=clubs[selected];
+ S={club:c[0],power:c[2],name:$('managerName').value.trim()||'감독',job:$('job').value,season:1,age:35,money:500,rep:50,round:0,w:0,d:0,l:0,points:0,tactic:'균형 전술',history:[],players:[
+ ['김민재','DF',84],['손흥민','FW',87],['이강인','MF',83],['황희찬','FW',80],['황인범','MF',81],['조현우','GK',82],['유망주 A','MF',72],['유망주 B','DF',70]
+ ]};
+ if(S.job==='프로 선수 출신')S.rep+=8;
+ $('setup').classList.add('hidden');$('game').classList.remove('hidden');show();
+});
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{tab=b.dataset.tab;show();}));
+function rank(){return Math.max(1,Math.min(30,30-Math.floor(S.points/2)));}
+function show(){
+ $('teamTitle').textContent=S.club;$('managerInfo').textContent=S.name+' 감독 · '+S.job;
+ $('seasonInfo').textContent=S.season+'시즌 · '+S.age+'세';$('money').textContent=S.money+'억';$('rank').textContent=rank()+'위';$('rep').textContent=S.rep;
+ document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+ const v=$('view');v.replaceChildren();
+ const h=(tag,txt)=>{let e=document.createElement(tag);e.textContent=txt;v.appendChild(e);return e;};
+ if(tab==='home'){
+ h('h3','감독실');h('p',S.name+' 감독님, '+S.club+'에 오신 것을 환영합니다.');
+ h('p','이번 시즌 '+S.round+'/15라운드 · '+S.w+'승 '+S.d+'무 '+S.l+'패 · 승점 '+S.points);
+ let result=h('div',lastResult);result.className='result';
+ let b=h('button','⚽ 다음 경기 진행');b.className='primary';b.style.width='100%';b.style.marginTop='12px';b.addEventListener('click',playMatch);
+ }else if(tab==='league'){
+ h('h3','리그 순위');h('p','상위 2팀 챔피언스리그 · 3~4위 유로파리그');
+ let arr=clubs.map((c,i)=>({name:c[0],pts:i===selected?S.points:Math.max(0,Math.floor((c[2]-65)*.65))})).sort((a,b)=>b.pts-a.pts);
+ arr.forEach((x,i)=>h('div',(i+1)+'위  '+x.name+' — '+x.pts+'점'));
+ let b=h('button','다음 경기 진행');b.className='primary';b.style.marginTop='12px';b.addEventListener('click',playMatch);
+ }else if(tab==='squad'){
+ h('h3','선수단');S.players.forEach(p=>h('div',p[0]+' · '+p[1]+' · 능력치 '+p[2]));
+ }else if(tab==='market'){
+ h('h3','이적시장');[['유망주 공격수',75,40],['빠른 윙어',79,80],['중앙 미드필더',82,120],['특급 공격수',90,250]].forEach(p=>{
+ let row=h('div',p[0]+' · 능력 '+p[1]+' · '+p[2]+'억');row.className='line';
+ let b=document.createElement('button');b.textContent='영입';b.addEventListener('click',()=>{if(S.money<p[2]){alert('예산이 부족합니다.');return;}S.money-=p[2];S.players.push([p[0],'FW',p[1]]);S.power=Math.min(99,S.power+1);show();});row.appendChild(b);
+ });
+ }else if(tab==='tactics'){
+ h('h3','전술 설정');['공격 전술','균형 전술','수비 전술','역습 전술'].forEach(t=>{let b=h('button',t+(S.tactic===t?' ✓':''));b.style.margin='4px';b.addEventListener('click',()=>{S.tactic=t;show();});});
+ }else if(tab==='career'){
+ h('h3','감독 커리어');h('p','감독 단계: '+(S.rep>=90?'전설의 명장':S.rep>=80?'세계적인 명장':S.rep>=70?'빅클럽 감독':S.rep>=60?'유망한 감독':'신인 감독'));
+ h('p','올해의 감독상 기록: '+S.history.filter(x=>x.includes('감독상')).length+'회');
+ let b=h('button','시즌 마무리하기');b.className='primary';b.addEventListener('click',finishSeason);
+ }
+}
+function playMatch(){
+ if(S.round>=15){lastResult='이번 시즌 15경기를 모두 마쳤습니다. 커리어 탭에서 시즌을 마무리하세요.';show();return;}
+ const bonus=S.tactic==='공격 전술'?5:S.tactic==='역습 전술'?3:S.tactic==='수비 전술'?-2:0;
+ const chance=Math.random()*100+S.power+bonus-82;
+ let outcome,score;
+ if(chance>25){outcome='승리';score='2 - 1';S.w++;S.points+=3;S.rep=Math.min(100,S.rep+2);}
+ else if(chance>4){outcome='무승부';score='1 - 1';S.d++;S.points++;S.rep=Math.min(100,S.rep+1);}
+ else{outcome='패배';score='0 - 2';S.l++;S.rep=Math.max(1,S.rep-1);}
+ S.round++;lastResult='제 '+S.round+'라운드: '+S.club+' '+score+' '+outcome+'!';show();
+}
+function finishSeason(){
+ const pos=rank();let award=(S.rep>=75&&pos<=3);
+ if(pos===1)S.history.push('리그 우승');
+ if(award)S.history.push('올해의 감독상');
+ alert('시즌 종료! 예상 순위 '+pos+'위'+(award?' · 올해의 감독상 수상!':''));
+ S.season++;S.age++;S.money+=500;S.round=0;S.w=0;S.d=0;S.l=0;S.points=0;S.rep=Math.min(100,S.rep+3);lastResult='새 시즌이 시작됐습니다!';tab='home';show();
+}
+})();
+</script>
+</body>
+</html>
